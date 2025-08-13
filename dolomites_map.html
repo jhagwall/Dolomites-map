@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dolomites Hikes & Mountains — Interactive Map</title>
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+  crossorigin=""
+/>
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
+/>
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"
+/>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #12182b;
+    --panel-2: #161e39;
+    --accent: #80d0ff;
+    --text: #e8eef6;
+    --muted: #9fb2c8;
+    --chip: #203055;
+    --success: #47d18c;
+    --warn: #ffd166;
+    --danger: #ef476f;
+    --shadow: 0 10px 30px rgba(0,0,0,.35);
+    --radius: 14px;
+  }
+  body {
+    margin: 0;
+    background: linear-gradient(180deg, #0a0f1f 0%, #0e1630 100%);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Helvetica Neue', 'Noto Sans', 'Liberation Sans', Arial, sans-serif;
+  }
+  #app {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    grid-template-rows: 64px 1fr;
+    height: 100vh;
+    gap: 12px;
+    padding: 12px;
+    box-sizing: border-box;
+  }
+  header {
+    grid-column: 1 / -1;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: var(--radius);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(6px);
+  }
+  header .title {
+    display: flex; gap: 12px; align-items: center;
+  }
+  header .title h1 {
+    font-size: 18px; margin: 0;
+    letter-spacing: .3px;
+  }
+  header .title .tag { 
+    font-size: 12px; padding: 6px 10px; background: var(--chip); border-radius: 999px; color: var(--accent);
+    border: 1px solid rgba(255,255,255,.07);
+  }
+  #sidebar {
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  #controls {
+    padding: 14px;
+    background: var(--panel-2);
+    border-bottom: 1px solid rgba(255,255,255,.06);
+  }
+  #controls label { font-size: 12px; color: var(--muted); display:block; margin-bottom: 6px; }
+  #controls input, #controls select {
+    width: 100%;
+    background: #0f1530;
+    border: 1px solid rgba(255,255,255,.08);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 10px;
+    margin-bottom: 10px;
+    outline: none;
+  }
+  #controls .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #controls .chips { display:flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .chip {
+    background: var(--chip);
+    border: 1px solid rgba(255,255,255,.08);
+    color: var(--text);
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .chip.active { outline: 2px solid var(--accent); }
+  #results { overflow:auto; padding: 8px 10px; }
+  .card {
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 16px;
+    padding: 12px;
+    margin: 8px 2px 10px;
+    transition: transform .1s ease, border-color .2s ease;
+    cursor: pointer;
+  }
+  .card:hover { transform: translateY(-1px); border-color: rgba(128, 208, 255, .5); }
+  .card h3 { margin: 0 0 6px; font-size: 15px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 12px; }
+  .tags { margin-top: 6px; display:flex; gap:6px; flex-wrap:wrap; }
+  .tag { font-size: 11px; background: var(--chip); padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.07) }
+  #map {
+    height: 100%;
+    width: 100%;
+    border-radius: var(--radius);
+    border: 1px solid rgba(255,255,255,.06);
+    box-shadow: var(--shadow);
+  }
+  .leaflet-control-layers-expanded {
+    background: var(--panel-2); color: var(--text); border-radius: 10px; border:1px solid rgba(255,255,255,.1);
+  }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+    background: #0e1530; color: var(--text); border-radius: 14px; border:1px solid rgba(255,255,255,.12);
+  }
+  .popup {
+    max-width: 280px;
+  }
+  .popup .header {
+    display:flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  }
+  .popup .header h3 { margin: 0; font-size: 16px; line-height: 1.1; }
+  .popup .header .elev { font-size: 12px; color: var(--muted); }
+  .popup .group { font-size: 12px; color: var(--muted); margin-bottom: 6px;}
+  .popup .statgrid {
+    display:grid; grid-template-columns: repeat(3,1fr); gap:6px; margin: 8px 0 6px;
+  }
+  .popup .stat {
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+    border-radius: 10px; padding: 6px 8px; font-size: 12px; text-align: center;
+  }
+  .popup .section { margin-top: 8px; }
+  .popup .section h4 { margin: 6px 0 4px; font-size: 12px; color: var(--accent); }
+  .popup .section p, .popup .section ul { margin: 0; font-size: 12px; color: var(--text); }
+  .popup .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .popup .chip { background: var(--chip); border:1px solid rgba(255,255,255,.12); padding:4px 8px; border-radius:999px; font-size:11px;}
+  .brand { font-size: 11px; color: var(--muted); }
+  .foot {
+    display:flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px;
+  }
+  .btn {
+    display:inline-block; text-decoration: none; color: #00233b; background: var(--accent); border-radius: 12px; padding: 8px 10px; font-size: 12px; font-weight: 600;
+  }
+  .btn.alt { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  @media (max-width: 980px) {
+    #app { grid-template-columns: 1fr; grid-template-rows: 64px 280px 1fr; }
+    #map { grid-row: 2 / 3; }
+    #sidebar { grid-row: 3 / 4; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">
+      <h1>Dolomites Hikes & Mountains</h1>
+      <div class="tag">interactive • shareable</div>
+    </div>
+    <div class="brand">Tip: filter by difficulty & elevation to plan your next adventure.</div>
+  </header>
+
+  <div id="sidebar">
+    <div id="controls">
+      <label for="search">Search by name/area</label>
+      <input id="search" type="text" placeholder="Try 'Tre Cime' or 'via ferrata'"/>
+      <div class="row">
+        <div>
+          <label for="difficulty">Difficulty</label>
+          <select id="difficulty">
+            <option value="">Any</option>
+            <option>easy</option>
+            <option>moderate</option>
+            <option>hard</option>
+            <option>advanced</option>
+          </select>
+        </div>
+        <div>
+          <label for="type">Type</label>
+          <select id="type">
+            <option value="">Any</option>
+            <option>loop hike</option>
+            <option>summit hike</option>
+            <option>via ferrata</option>
+            <option>traverse</option>
+            <option>panoramic hike</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="minElev">Min elevation (m)</label>
+          <input id="minElev" type="number" placeholder="0" min="0" />
+        </div>
+        <div>
+          <label for="maxElev">Max elevation (m)</label>
+          <input id="maxElev" type="number" placeholder="4000" min="0" />
+        </div>
+      </div>
+      <div class="chips" id="chipbar">
+        <div class="chip" data-key="family_friendly" data-val="yes">Family-friendly</div>
+        <div class="chip" data-key="dog_friendly" data-val="yes">Dog-friendly</div>
+        <div class="chip" data-key="trail_type" data-val="lift-assisted">Lift-assisted</div>
+        <div class="chip" data-key="type" data-val="via ferrata">Via Ferrata</div>
+      </div>
+    </div>
+    <div id="results"></div>
+  </div>
+
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+// --- Data -------------------------------------------------------------------
+// Note: Coordinates and metadata are approximate. Always verify locally.
+const hikes = [
+  {
+    "id": "tre-cime-loop",
+    "name": "Tre Cime di Lavaredo Loop",
+    "group_or_area": "Tre Cime / Drei Zinnen",
+    "type": "loop hike",
+    "summit_elevation_m": 2450,
+    "trailhead_name": "Rifugio Auronzo car park",
+    "trailhead_coords": [46.6186, 12.3017],
+    "driving_time_from_cortina_minutes": 45,
+    "distance_km": 10,
+    "elevation_gain_m": 450,
+    "time_required_h_m": "3–4 h",
+    "difficulty": "moderate",
+    "exposure": "medium",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October; snow possible early/late",
+    "trail_type": "loop; lift-assisted: no",
+    "navigation": "well-marked; GPX optional",
+    "access_notes": "Toll road to Auronzo; parking fees; very busy in peak season",
+    "public_transport": "Seasonal bus from Misurina/Cortina",
+    "water_sources": "Huts along the route",
+    "huts_refuges": "Rif. Auronzo, Rif. Lavaredo, Rif. Locatelli",
+    "family_friendly": "yes, with supervision near drop-offs",
+    "dog_friendly": "yes, on leash",
+    "hazards": "Exposure near viewpoints; storms roll in fast",
+    "photo_url": "https://images.unsplash.com/photo-1531572753322-ad063cecc140",
+    "gpx_url": "#",
+    "summary": "Iconic circuit around the Three Peaks with constant views, WWI history, and multiple hut stops. Crowded in summer; go early or late.",
+    "nearby_huts_ids": ["rif-auronzo", "rif-lavaredo", "rif-locatelli"]
+  },
+  {
+    "id": "lago-sorapis",
+    "name": "Lago di Sorapis",
+    "group_or_area": "Sorapis Group",
+    "type": "panoramic hike",
+    "summit_elevation_m": 1925,
+    "trailhead_name": "Passo Tre Croci",
+    "trailhead_coords": [46.5335, 12.1785],
+    "driving_time_from_cortina_minutes": 20,
+    "distance_km": 12,
+    "elevation_gain_m": 460,
+    "time_required_h_m": "3.5–4.5 h",
+    "difficulty": "moderate",
+    "exposure": "low",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October; icy sections shoulder season",
+    "trail_type": "out-and-back",
+    "navigation": "well-marked; GPX optional",
+    "access_notes": "Limited parking at Passo Tre Croci; arrive early",
+    "public_transport": "Bus from Cortina to Tre Croci (seasonal)",
+    "water_sources": "Rif. Vandelli",
+    "huts_refuges": "Rif. Vandelli",
+    "family_friendly": "yes",
+    "dog_friendly": "yes, on leash",
+    "hazards": "Crowds; narrow traverses; slippery when wet",
+    "photo_url": "https://images.unsplash.com/photo-1562681642-2c4a2ae4a9cc",
+    "gpx_url": "#",
+    "summary": "Milky-blue glacial lake beneath Sorapis’ spires. A classic Dolomites day hike with huge views.",
+    "nearby_huts_ids": ["rif-vandelli"]
+  },
+  {
+    "id": "cinque-torri",
+    "name": "Cinque Torri Circuit",
+    "group_or_area": "Nuvolau-Averau",
+    "type": "loop hike",
+    "summit_elevation_m": 2361,
+    "trailhead_name": "Bai de Dones / Rif. Scoiattoli",
+    "trailhead_coords": [46.5184, 12.0385],
+    "driving_time_from_cortina_minutes": 30,
+    "distance_km": 7,
+    "elevation_gain_m": 350,
+    "time_required_h_m": "2–3 h",
+    "difficulty": "easy",
+    "exposure": "low",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October; lifts extend season",
+    "trail_type": "loop; lift-assisted: yes (seasonal)",
+    "navigation": "well-marked",
+    "access_notes": "Chairlift from Bai de Dones (seasonal)",
+    "public_transport": "Buses to Falzarego area (seasonal)",
+    "water_sources": "huts on route",
+    "huts_refuges": "Rif. Scoiattoli, Rif. Averau, Rif. Nuvolau",
+    "family_friendly": "yes",
+    "dog_friendly": "yes, on leash",
+    "hazards": "Busy rock-climbing area; respect closures",
+    "photo_url": "https://images.unsplash.com/photo-1538947112829-9c95fdea1a37",
+    "gpx_url": "#",
+    "summary": "Short, scenic loop among the famous towers with WWI open-air museum nearby.",
+    "nearby_huts_ids": ["rif-scoiattoli", "rif-averau", "rif-nuvolau"]
+  },
+  {
+    "id": "lagazuoi",
+    "name": "Lagazuoi Piccolo",
+    "group_or_area": "Falzarego / Lagazuoi",
+    "type": "summit hike",
+    "summit_elevation_m": 2778,
+    "trailhead_name": "Passo Falzarego",
+    "trailhead_coords": [46.5190, 12.0090],
+    "driving_time_from_cortina_minutes": 35,
+    "distance_km": 6,
+    "elevation_gain_m": 650,
+    "time_required_h_m": "3–4 h",
+    "difficulty": "moderate",
+    "exposure": "medium",
+    "required_gear": "standard hiking kit; headlamp if visiting tunnels",
+    "seasonality": "July–October; via ferrata/tunnels earlier with caution",
+    "trail_type": "out-and-back; lift-assisted: yes (cable car)",
+    "navigation": "well-marked",
+    "access_notes": "Cable car from Falzarego (seasonal); parking available",
+    "public_transport": "Buses to Falzarego (seasonal)",
+    "water_sources": "Rif. Lagazuoi",
+    "huts_refuges": "Rif. Lagazuoi",
+    "family_friendly": "yes, lift-assisted option",
+    "dog_friendly": "yes, on leash",
+    "hazards": "High exposure near edges; sudden storms",
+    "photo_url": "https://images.unsplash.com/photo-1565894435072-27686dd4f26a",
+    "gpx_url": "#",
+    "summary": "Panoramic summit above WWI tunnels. Quick access via cable car or a rewarding hike.",
+    "nearby_huts_ids": ["rif-lagazuoi"]
+  },
+  {
+    "id": "tofanarozes",
+    "name": "Tofana di Rozes",
+    "group_or_area": "Tofane",
+    "type": "summit hike",
+    "summit_elevation_m": 3225,
+    "trailhead_name": "Rif. Dibona",
+    "trailhead_coords": [46.5348, 12.0272],
+    "driving_time_from_cortina_minutes": 30,
+    "distance_km": 16,
+    "elevation_gain_m": 1400,
+    "time_required_h_m": "7–9 h",
+    "difficulty": "hard",
+    "exposure": "high",
+    "required_gear": "helmet; surefootedness; warm layers",
+    "seasonality": "July–September; snow/ice earlier/later",
+    "trail_type": "out-and-back",
+    "navigation": "well-marked path 404/412; GPX recommended",
+    "access_notes": "Road to Rif. Dibona; parking limited peak days",
+    "public_transport": "Shuttle (seasonal) to Dibona",
+    "water_sources": "Dibona, Giussani",
+    "huts_refuges": "Rif. Dibona, Rif. Giussani, Rif. Pomedes",
+    "family_friendly": "no",
+    "dog_friendly": "no",
+    "hazards": "Loose rock; exposure; altitude",
+    "photo_url": "https://images.unsplash.com/photo-1623264923890-9b5b204b8c43",
+    "gpx_url": "#",
+    "summary": "A big day to a commanding 3000er with airy sections and vast vistas.",
+    "nearby_huts_ids": ["rif-dibona","rif-giussani","rif-pomedes"]
+  },
+  {
+    "id": "sassolungo-circuit",
+    "name": "Sassolungo / Sasso Piatto Circuit",
+    "group_or_area": "Sassolungo Group",
+    "type": "loop hike",
+    "summit_elevation_m": 2690,
+    "trailhead_name": "Passo Sella",
+    "trailhead_coords": [46.5109, 11.7638],
+    "driving_time_from_cortina_minutes": 75,
+    "distance_km": 17,
+    "elevation_gain_m": 850,
+    "time_required_h_m": "6–7 h",
+    "difficulty": "moderate",
+    "exposure": "medium",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October",
+    "trail_type": "loop; lift-assisted: yes (seasonal)",
+    "navigation": "good waymarking; GPX helpful",
+    "access_notes": "Passo Sella parking busy; shuttles in peak season",
+    "public_transport": "Seasonal buses to Sella",
+    "water_sources": "multiple huts",
+    "huts_refuges": "Rif. Demetz, Rif. Vicenza, Rif. Sasso Piatto",
+    "family_friendly": "yes, strong hikers",
+    "dog_friendly": "yes, on leash",
+    "hazards": "Weather exposure; afternoon storms",
+    "photo_url": "https://images.unsplash.com/photo-1529511582893-2d1a5e2a5f9b",
+    "gpx_url": "#",
+    "summary": "A grand circumnavigation around the Sassolungo massif with nonstop scenery.",
+    "nearby_huts_ids": ["rif-demetz","rif-vicenza","rif-sassopiatto"]
+  },
+  {
+    "id": "seceda-pieralongia",
+    "name": "Seceda – Pieralongia",
+    "group_or_area": "Puez-Odle / Geisler",
+    "type": "panoramic hike",
+    "summit_elevation_m": 2519,
+    "trailhead_name": "Ortisei lift top",
+    "trailhead_coords": [46.6027, 11.7277],
+    "driving_time_from_cortina_minutes": 90,
+    "distance_km": 9,
+    "elevation_gain_m": 350,
+    "time_required_h_m": "3–4 h",
+    "difficulty": "easy",
+    "exposure": "low",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October; lift season",
+    "trail_type": "loop; lift-assisted: yes",
+    "navigation": "well-marked; popular",
+    "access_notes": "Lift from Ortisei; ticket required",
+    "public_transport": "Buses to Ortisei",
+    "water_sources": "mountain huts",
+    "huts_refuges": "Rif. Seceda, Rif. Fermeda",
+    "family_friendly": "yes",
+    "dog_friendly": "yes",
+    "hazards": "Crowds; exposure near ridgeline viewpoints",
+    "photo_url": "https://images.unsplash.com/photo-1501785888041-af3ef285b470",
+    "gpx_url": "#",
+    "summary": "Gentle ridge paths above Val Gardena with iconic Odle spires.",
+    "nearby_huts_ids": ["rif-seceda","rif-fermeda"]
+  },
+  {
+    "id": "puez-odle-loop",
+    "name": "Puez-Odle High Plateau Loop",
+    "group_or_area": "Puez-Odle",
+    "type": "loop hike",
+    "summit_elevation_m": 2725,
+    "trailhead_name": "Colfosco / Passo Gardena area",
+    "trailhead_coords": [46.5480, 11.8380],
+    "driving_time_from_cortina_minutes": 80,
+    "distance_km": 14,
+    "elevation_gain_m": 900,
+    "time_required_h_m": "6–7 h",
+    "difficulty": "moderate",
+    "exposure": "medium",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October",
+    "trail_type": "loop",
+    "navigation": "good waymarking; GPX recommended in fog",
+    "access_notes": "Parking at Colfosco/Passo Gardena",
+    "public_transport": "Alta Badia buses",
+    "water_sources": "huts on route",
+    "huts_refuges": "Rif. Puez, Rif. Jimmy",
+    "family_friendly": "no for small kids; long day",
+    "dog_friendly": "yes",
+    "hazards": "Karst terrain; sudden weather",
+    "photo_url": "https://images.unsplash.com/photo-1470770903676-69b98201ea1c",
+    "gpx_url": "#",
+    "summary": "Broad lunar-like plateau with sweeping vistas and wild geology.",
+    "nearby_huts_ids": ["rif-puez","rif-jimmy"]
+  },
+  {
+    "id": "sella-plateau",
+    "name": "Sella Group High Plateau",
+    "group_or_area": "Sella Group",
+    "type": "traverse",
+    "summit_elevation_m": 3152,
+    "trailhead_name": "Passo Pordoi cable car",
+    "trailhead_coords": [46.4817, 11.8127],
+    "driving_time_from_cortina_minutes": 75,
+    "distance_km": 12,
+    "elevation_gain_m": 700,
+    "time_required_h_m": "5–6 h",
+    "difficulty": "moderate",
+    "exposure": "medium",
+    "required_gear": "standard hiking kit",
+    "seasonality": "July–September",
+    "trail_type": "traverse; lift-assisted: yes",
+    "navigation": "cairned paths on plateau; GPX suggested",
+    "access_notes": "Cable car to Sass Pordoi (seasonal)",
+    "public_transport": "Val di Fassa buses",
+    "water_sources": "limited; carry enough",
+    "huts_refuges": "Rif. Forcella Pordoi, Rif. Boè",
+    "family_friendly": "experienced kids only",
+    "dog_friendly": "yes",
+    "hazards": "Karst pits; sudden storms; snow patches",
+    "photo_url": "https://images.unsplash.com/photo-1544989164-31dc3c645987",
+    "gpx_url": "#",
+    "summary": "Stark plateau walking with far-reaching views over the Dolomites’ core.",
+    "nearby_huts_ids": ["rif-forcella-pordoi","rif-boe"]
+  },
+  {
+    "id": "marmolada-panorama",
+    "name": "Marmolada Panorama (non-glacial routes)",
+    "group_or_area": "Marmolada",
+    "type": "panoramic hike",
+    "summit_elevation_m": 3343,
+    "trailhead_name": "Passo Fedaia",
+    "trailhead_coords": [46.4559, 11.8610],
+    "driving_time_from_cortina_minutes": 70,
+    "distance_km": 8,
+    "elevation_gain_m": 500,
+    "time_required_h_m": "3–4 h",
+    "difficulty": "moderate",
+    "exposure": "medium",
+    "required_gear": "standard hiking kit",
+    "seasonality": "July–September",
+    "trail_type": "out-and-back",
+    "navigation": "good paths; avoid glacier routes",
+    "access_notes": "Parking at Fedaia; lifts vary",
+    "public_transport": "Fassa/Arabba buses (seasonal)",
+    "water_sources": "limited",
+    "huts_refuges": "Rif. Pian dei Fiacconi (area), Rif. Contrin (approach from S)",
+    "family_friendly": "no for small kids",
+    "dog_friendly": "yes",
+    "hazards": "Rockfall zones; do not enter glacier without gear/guide",
+    "photo_url": "https://images.unsplash.com/photo-1693510280617-7b5c1cc0b7a2",
+    "gpx_url": "#",
+    "summary": "High-elevation paths with grandstand views of the Queen of the Dolomites without glacier travel.",
+    "nearby_huts_ids": ["rif-pian-fiacconi","rif-contrin"]
+  },
+  {
+    "id": "catinaccio-vajolet",
+    "name": "Catinaccio – Vajolet Towers",
+    "group_or_area": "Catinaccio / Rosengarten",
+    "type": "summit hike",
+    "summit_elevation_m": 2760,
+    "trailhead_name": "Gardeccia / Ciampedie lift",
+    "trailhead_coords": [46.4444, 11.6400],
+    "driving_time_from_cortina_minutes": 80,
+    "distance_km": 13,
+    "elevation_gain_m": 900,
+    "time_required_h_m": "5–6 h",
+    "difficulty": "moderate",
+    "exposure": "medium",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–September",
+    "trail_type": "out-and-back; lift-assisted: yes",
+    "navigation": "well-signed hut-to-hut paths",
+    "access_notes": "Lift to Ciampedie; shuttle to Gardeccia often restricted",
+    "public_transport": "Val di Fassa buses",
+    "water_sources": "multiple huts",
+    "huts_refuges": "Rif. Re Alberto, Rif. Vajolet, Rif. Preuss",
+    "family_friendly": "experienced kids ok",
+    "dog_friendly": "yes",
+    "hazards": "Crowds; early snow",
+    "photo_url": "https://images.unsplash.com/photo-1531928351158-2f736078e0a6",
+    "gpx_url": "#",
+    "summary": "Classic approach to the dramatic Vajolet spires with a trio of huts.",
+    "nearby_huts_ids": ["rif-realberto","rif-vajolet","rif-preuss"]
+  },
+  {
+    "id": "latemar-carezza",
+    "name": "Latemar Labyrinth & Carezza Balcony",
+    "group_or_area": "Latemar",
+    "type": "loop hike",
+    "summit_elevation_m": 2670,
+    "trailhead_name": "Passo Costalunga / Carezza",
+    "trailhead_coords": [46.4097, 11.5767],
+    "driving_time_from_cortina_minutes": 95,
+    "distance_km": 12,
+    "elevation_gain_m": 700,
+    "time_required_h_m": "5–6 h",
+    "difficulty": "moderate",
+    "exposure": "medium",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October",
+    "trail_type": "loop",
+    "navigation": "rocky terrain; waymarks",
+    "access_notes": "Parking at Passo Costalunga",
+    "public_transport": "Buses from Bolzano/Val di Fassa",
+    "water_sources": "huts nearby",
+    "huts_refuges": "Rif. Torre di Pisa (area), Paolina Hütte",
+    "family_friendly": "hiking-experienced kids",
+    "dog_friendly": "yes",
+    "hazards": "Karst mazes; fog",
+    "photo_url": "https://images.unsplash.com/photo-1520879000574-1f84c1e6a2d0",
+    "gpx_url": "#",
+    "summary": "Rock labyrinths and airy balconies with views over Carezza and Catinaccio.",
+    "nearby_huts_ids": ["rif-torre-pisa","rif-paolina"]
+  },
+  {
+    "id": "croda-da-lago",
+    "name": "Croda da Lago – Lago Federa",
+    "group_or_area": "Croda da Lago",
+    "type": "loop hike",
+    "summit_elevation_m": 2046,
+    "trailhead_name": "Corte di Cadore trailhead",
+    "trailhead_coords": [46.4825, 12.0846],
+    "driving_time_from_cortina_minutes": 25,
+    "distance_km": 12,
+    "elevation_gain_m": 600,
+    "time_required_h_m": "4–5 h",
+    "difficulty": "moderate",
+    "exposure": "low",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October",
+    "trail_type": "loop",
+    "navigation": "clear waymarks",
+    "access_notes": "Limited parking; go early",
+    "public_transport": "Seasonal shuttles",
+    "water_sources": "Rif. Croda da Lago (Palmieri)",
+    "huts_refuges": "Rif. Palmieri",
+    "family_friendly": "yes",
+    "dog_friendly": "yes",
+    "hazards": "Roots/rocks; can be muddy",
+    "photo_url": "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee",
+    "gpx_url": "#",
+    "summary": "Beloved loop through larch forests to a mirror lake and hut terrace views.",
+    "nearby_huts_ids": ["rif-palmieri"]
+  },
+  {
+    "id": "monte-piana",
+    "name": "Monte Piana WWI Plateau",
+    "group_or_area": "Tre Cime area",
+    "type": "panoramic hike",
+    "summit_elevation_m": 2324,
+    "trailhead_name": "Misurina / Landro Valley",
+    "trailhead_coords": [46.6060, 12.2330],
+    "driving_time_from_cortina_minutes": 40,
+    "distance_km": 10,
+    "elevation_gain_m": 500,
+    "time_required_h_m": "3–4 h",
+    "difficulty": "moderate",
+    "exposure": "low",
+    "required_gear": "standard hiking kit",
+    "seasonality": "June–October",
+    "trail_type": "loop or out-and-back",
+    "navigation": "good signage",
+    "access_notes": "Shuttles operate in peak season",
+    "public_transport": "Buses to Misurina",
+    "water_sources": "rifugio seasonal",
+    "huts_refuges": "Rif. Monte Piana (seasonal)",
+    "family_friendly": "yes",
+    "dog_friendly": "yes",
+    "hazards": "Open plateau; thunderstorms",
+    "photo_url": "https://images.unsplash.com/photo-1519681393784-d120267933ba",
+    "gpx_url": "#",
+    "summary": "History-filled mesa with dramatic drop-offs toward Tre Cime and Cadini.",
+    "nearby_huts_ids": ["rif-monte-piana"]
+  }
+];
+
+const huts = [
+  { id: "rif-auronzo", name: "Rifugio Auronzo", coords: [46.6185, 12.3011] },
+  { id: "rif-lavaredo", name: "Rifugio Lavaredo", coords: [46.6208, 12.3153] },
+  { id: "rif-locatelli", name: "Rifugio Locatelli / Drei Zinnen Hütte", coords: [46.6402, 12.3047] },
+  { id: "rif-vandelli", name: "Rifugio Vandelli", coords: [46.5289, 12.1974] },
+  { id: "rif-scoiattoli", name: "Rifugio Scoiattoli", coords: [46.5178, 12.0352] },
+  { id: "rif-averau", name: "Rifugio Averau", coords: [46.5190, 12.0467] },
+  { id: "rif-nuvolau", name: "Rifugio Nuvolau", coords: [46.5202, 12.0476] },
+  { id: "rif-lagazuoi", name: "Rifugio Lagazuoi", coords: [46.5343, 12.0094] },
+  { id: "rif-dibona", name: "Rifugio Angelo Dibona", coords: [46.5356, 12.0348] },
+  { id: "rif-giussani", name: "Rifugio Giussani", coords: [46.5319, 12.0444] },
+  { id: "rif-pomedes", name: "Rifugio Pomedes", coords: [46.5264, 12.0553] },
+  { id: "rif-demetz", name: "Rifugio Demetz", coords: [46.5026, 11.7630] },
+  { id: "rif-vicenza", name: "Rifugio Vicenza / Langkofelhütte", coords: [46.5066, 11.7613] },
+  { id: "rif-sassopiatto", name: "Rifugio Sasso Piatto", coords: [46.4957, 11.7427] },
+  { id: "rif-seceda", name: "Rifugio Seceda", coords: [46.6020, 11.7269] },
+  { id: "rif-fermeda", name: "Rifugio Fermeda", coords: [46.6055, 11.7351] },
+  { id: "rif-puez", name: "Rifugio Puez", coords: [46.5733, 11.8356] },
+  { id: "rif-jimmy", name: "Rifugio Jimmy", coords: [46.5437, 11.8205] },
+  { id: "rif-forcella-pordoi", name: "Rifugio Forcella Pordoi", coords: [46.4809, 11.8110] },
+  { id: "rif-boe", name: "Rifugio Boè", coords: [46.4985, 11.8448] },
+  { id: "rif-pian-fiacconi", name: "Rifugio Pian dei Fiacconi (area)", coords: [46.4574, 11.8615] },
+  { id: "rif-contrin", name: "Rifugio Contrin", coords: [46.4204, 11.7889] },
+  { id: "rif-realberto", name: "Rifugio Re Alberto (Gartl)", coords: [46.4538, 11.6343] },
+  { id: "rif-vajolet", name: "Rifugio Vajolet", coords: [46.4511, 11.6357] },
+  { id: "rif-preuss", name: "Rifugio Preuss", coords: [46.4517, 11.6373] },
+  { id: "rif-torre-pisa", name: "Rifugio Torre di Pisa", coords: [46.3505, 11.5600] },
+  { id: "rif-paolina", name: "Paolina Hütte", coords: [46.4040, 11.5875] },
+  { id: "rif-palmieri", name: "Rifugio Palmieri (Croda da Lago)", coords: [46.4746, 12.0916] },
+  { id: "rif-monte-piana", name: "Rifugio Monte Piana (seasonal)", coords: [46.6027, 12.2365] }
+];
+
+// --- Map Setup --------------------------------------------------------------
+const map = L.map('map', {
+  center: [46.53, 11.95],
+  zoom: 9,
+  zoomControl: false
+});
+
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+const terrain = L.tileLayer('https://tile.opentopomap.org/{z}/{x}/{y}.png', {
+  maxZoom: 17,
+  attribution: '&copy; OpenTopoMap, OSM contributors'
+}).addTo(map);
+
+const satellite = L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OSM'
+});
+
+const hikeCluster = L.markerClusterGroup();
+const hutLayer = L.markerClusterGroup();
+
+// Marker styles by category
+function markerColor(h) {
+  const e = h.summit_elevation_m || 0;
+  if (h.type.includes("via ferrata")) return "#ffd166";
+  if (e >= 3000) return "#ef476f";
+  if (e >= 2500) return "#80d0ff";
+  return "#47d18c";
+}
+function makeIcon(color) {
+  const svg = encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='28' height='40' viewBox='0 0 28 40'><path d='M14 0c7.2 0 13 5.8 13 13 0 9.6-13 27-13 27S1 22.6 1 13C1 5.8 6.8 0 14 0z' fill='${color}'/><circle cx='14' cy='13' r='5.5' fill='white'/></svg>`);
+  return L.icon({ iconUrl: `data:image/svg+xml;charset=UTF-8,${svg}`, iconSize: [28,40], iconAnchor: [14,40], popupAnchor: [0,-34] });
+}
+
+// Hike markers
+const hikeMarkers = {};
+hikes.forEach(h => {
+  const m = L.marker(h.trailhead_coords, { icon: makeIcon(markerColor(h)) });
+  m.bindPopup(hikePopup(h), { className: 'popup' });
+  m.on('click', () => highlightCard(h.id));
+  hikeCluster.addLayer(m);
+  hikeMarkers[h.id] = m;
+});
+
+// Hut markers
+const hutMarkers = {};
+huts.forEach(r => {
+  const m = L.marker(r.coords, { icon: makeIcon("#9fb2c8") });
+  m.bindPopup(`<div class="popup"><div class="header"><h3>${r.name}</h3></div><div class="section"><p>Mountain hut near popular hikes. Check opening dates and reservations.</p></div></div>`);
+  hutLayer.addLayer(m);
+  hutMarkers[r.id] = m;
+});
+
+map.addLayer(hikeCluster);
+map.addLayer(hutLayer);
+
+L.control.layers(
+  { "Terrain (Topo)": terrain, "OSM": satellite },
+  { "Hikes & Mountains": hikeCluster, "Huts / Rifugi": hutLayer },
+  { position: "topleft", collapsed: false }
+).addTo(map);
+
+// Fit bounds to all data
+const all = hikes.map(h => h.trailhead_coords).concat(huts.map(h => h.coords));
+map.fitBounds(all);
+
+// --- Sidebar listing & Filters ---------------------------------------------
+const resultsEl = document.getElementById('results');
+const searchEl = document.getElementById('search');
+const difficultyEl = document.getElementById('difficulty');
+const typeEl = document.getElementById('type');
+const minElevEl = document.getElementById('minElev');
+const maxElevEl = document.getElementById('maxElev');
+const chipbar = document.getElementById('chipbar');
+
+chipbar.addEventListener('click', (e) => {
+  const btn = e.target.closest('.chip'); if (!btn) return;
+  btn.classList.toggle('active');
+  renderList();
+});
+
+[searchEl, difficultyEl, typeEl, minElevEl, maxElevEl].forEach(el => {
+  el.addEventListener('input', renderList);
+});
+
+function renderList() {
+  const q = (searchEl.value || "").toLowerCase();
+  const diff = difficultyEl.value;
+  const typ = typeEl.value;
+  const minE = +minElevEl.value || -Infinity;
+  const maxE = +maxElevEl.value || Infinity;
+
+  const activeChips = [...document.querySelectorAll('.chip.active')].map(c => ({key: c.dataset.key, val: c.dataset.val}));
+
+  resultsEl.innerHTML = '';
+  hikeCluster.clearLayers();
+
+  hikes.forEach(h => {
+    const matchesText = [h.name, h.group_or_area, h.type].join(' ').toLowerCase().includes(q);
+    const matchesDiff = !diff || (h.difficulty === diff || (diff === 'advanced' && (h.difficulty === 'hard')));
+    const matchesType = !typ || h.type === typ;
+    const matchesElev = (h.summit_elevation_m || 0) >= minE && (h.summit_elevation_m || 0) <= maxE;
+    const matchesChips = activeChips.every(c => {
+      if (c.key === 'trail_type' && c.val === 'lift-assisted') return (h.trail_type || '').toLowerCase().includes('lift-assisted: yes');
+      if (c.key === 'type') return h.type.toLowerCase().includes(c.val);
+      return (h[c.key] || '').toLowerCase().includes(c.val);
+    });
+
+    if (matchesText && matchesDiff && matchesType && matchesElev && matchesChips) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <h3>${h.name}</h3>
+        <div class="stats">
+          <div>${h.group_or_area}</div>
+          <div>⛰ ${h.summit_elevation_m} m</div>
+          <div>↗ ${h.elevation_gain_m} m</div>
+          <div>🕒 ${h.time_required_h_m}</div>
+          <div>🎯 ${h.difficulty}</div>
+        </div>
+        <div class="tags">
+          ${(h.trail_type || '').includes('lift-assisted: yes') ? '<span class="tag">Lift-assisted</span>' : ''}
+          <span class="tag">${h.type}</span>
+          <span class="tag">${h.seasonality.split(';')[0]}</span>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        map.setView(h.trailhead_coords, 12);
+        hikeMarkers[h.id].openPopup();
+      });
+      resultsEl.appendChild(card);
+
+      // show marker
+      hikeCluster.addLayer(hikeMarkers[h.id]);
+    }
+  });
+}
+renderList();
+
+// --- Popups -----------------------------------------------------------------
+function hikePopup(h) {
+  const hutsList = (h.nearby_huts_ids || [])
+    .map(id => huts.find(r => r.id === id))
+    .filter(Boolean)
+    .map(r => `<li>${r.name}</li>`).join('');
+
+  const chips = [];
+  if ((h.trail_type || '').includes('lift-assisted: yes')) chips.push('Lift-assisted');
+  if ((h.family_friendly || '').startsWith('yes')) chips.push('Family');
+  if ((h.dog_friendly || '').startsWith('yes')) chips.push('Dogs OK');
+
+  return `
+  <div class="popup">
+    <div class="header">
+      <h3>${h.name}</h3>
+      <div class="elev">⛰ ${h.summit_elevation_m} m</div>
+    </div>
+    <div class="group">${h.group_or_area} • ${h.type}</div>
+    <div class="statgrid">
+      <div class="stat">↗ ${h.elevation_gain_m} m</div>
+      <div class="stat">🕒 ${h.time_required_h_m}</div>
+      <div class="stat">🎯 ${h.difficulty}</div>
+    </div>
+    <div class="section"><h4>Overview</h4><p>${h.summary}</p></div>
+    <div class="section"><h4>Requirements</h4>
+      <p>${h.required_gear}. Exposure: ${h.exposure}. Season: ${h.seasonality}.</p>
+      ${chips.length ? `<div class="chips">${chips.map(c=>`<span class="chip">${c}</span>`).join('')}</div>` : ''}
+    </div>
+    <div class="section"><h4>Access & Logistics</h4>
+      <p><strong>Trailhead:</strong> ${h.trailhead_name}. ${h.access_notes}. PT: ${h.public_transport}.</p>
+    </div>
+    <div class="section"><h4>Nearby huts</h4>
+      ${hutsList ? `<ul>${hutsList}</ul>` : '<p>See huts layer on map.</p>'}
+    </div>
+    <div class="foot">
+      <a class="btn" href="${h.gpx_url}" target="_blank" rel="noopener">Download GPX</a>
+      <a class="btn alt" href="${h.photo_url}" target="_blank" rel="noopener">Photo</a>
+    </div>
+  </div>`;
+}
+
+function highlightCard(id) {
+  // Optional: visually emphasize matching card (not implemented for brevity)
+}
+
+// --- Deep linking (basic) ---------------------------------------------------
+function setParamsFromUI() {
+  const params = new URLSearchParams();
+  if (searchEl.value) params.set('q', searchEl.value);
+  if (difficultyEl.value) params.set('diff', difficultyEl.value);
+  if (typeEl.value) params.set('type', typeEl.value);
+  if (minElevEl.value) params.set('minE', minElevEl.value);
+  if (maxElevEl.value) params.set('maxE', maxElevEl.value);
+  const chipBits = [...document.querySelectorAll('.chip.active')].map(c => c.dataset.key+':'+c.dataset.val);
+  if (chipBits.length) params.set('chips', chipBits.join(','));
+  history.replaceState(null, '', `${location.pathname}?${params.toString()}`);
+}
+function applyParamsToUI() {
+  const params = new URLSearchParams(location.search);
+  searchEl.value = params.get('q') || '';
+  difficultyEl.value = params.get('diff') || '';
+  typeEl.value = params.get('type') || '';
+  minElevEl.value = params.get('minE') || '';
+  maxElevEl.value = params.get('maxE') || '';
+  const chips = (params.get('chips') || '').split(',').filter(Boolean);
+  chips.forEach(bit => {
+    const [k,v] = bit.split(':');
+    const el = [...document.querySelectorAll('.chip')].find(c => c.dataset.key===k && c.dataset.val===v);
+    if (el) el.classList.add('active');
+  });
+}
+applyParamsToUI();
+setInterval(setParamsFromUI, 800);
+</script>
+</body>
+</html>
